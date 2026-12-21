@@ -1,0 +1,85 @@
+Project Onboarding:
+
+                   ORVEX WEB DASHBOARD
+                           |
+                           |
+                  Select Connected Machine
+                           |
+                           ▼
+                    Project Manager
+                           |
+               ┌───────────┼───────────┐
+               |           |           |
+               ▼           ▼           ▼
+             Clone       Import      Create
+               |           |           |
+               └───────────┼───────────┘
+                           |
+                           ▼
+                  Fastify Backend
+                           |
+                     Socket.IO
+                           |
+                           ▼
+                ORVEX LOCAL RUNTIME
+                           |
+                    Project Manager
+                           |
+               ┌───────────┼───────────┐
+               |           |           |
+               ▼           ▼           ▼
+           Git Clone   Validate Path  Create Folder
+               |           |           |
+               ▼           ▼           ▼
+           GitHub      Local Repo    Git Init
+               |           |           |
+               └───────────┼───────────┘
+                           |
+                           ▼
+                  Project Registration
+                           |
+                           ▼
+                    PostgreSQL
+                           |
+                           ▼
+                  Dashboard Updated
+                           |
+                           ▼
+                    Project Ready
+
+
+
+Project Storage Structure (in the client machine):
+        ~/orvex/
+        │
+        ├── projects/
+        │   ├── ecommerce-app/
+        │   │   ├── .git/
+        │   │   └── src/
+        │   │
+        │   ├── portfolio/
+        │   │   ├── .git/
+        │   │   └── src/
+        │   │
+        │   └── new-project/
+        │       └── .git/
+        │
+        └── config/
+
+
+
+Project Onboarding Operations:
+| Operation | Local runtime responsibility | Server responsibility |
+|           |                              |                       |
+| Clone     | Execute `git clone`          | Send request and save metadata |
+| Import    | Validate directory and Git repository | Register project metadata |
+| Create    | Create directory and execute `git init` | Register project metadata |
+
+
+Considerations:
+- Every project must belong to a registered machine.
+- Project paths must be stored as local paths associated with that machine.
+- Duplicate project registration should be prevented.
+- Failed Git operations should return meaningful errors.
+- The dashboard should only mark a project ready after successful registration.
+- Imported repositories must not be moved or modified during registration.

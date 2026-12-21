@@ -1,0 +1,67 @@
+Vision:
+    Build a web-based cosing agent orchestration platfrom that enables developers to connect tehir local development environments,
+    manage multiple AI coding agents, exectue tasks in isolated Git workspaces, monitor their execution in real-time,
+    and co-ordinate work between different agents thorugh a centralized interface.
+
+1. Functional requirements:
+
+    Module A: User & Machine Management -
+        1. Users can register and aunthenticate
+        2. Users can connect their local machines
+        3. Users can view connected machines
+        4. Users can disconnnect a machine
+        5. The system can detect whether a machine is online
+
+    Module B: Shell-Based Integeration -
+        1. The system shall provide a shell-based installation script for installing the local CLI/runtime.
+        2. The installer shall detect the operating system and validate prerequisites.
+        3. The system shall provide an authentication mechanism for connecting the local runtime to the central backend.
+        4. The system shall support runtime startup and connection management through CLI commands.
+        5. The shall maintain project source code on the client's local filesystem.
+        6. Shall provide a default project storage directory.
+        7. Users shall be able to clone Git repositories into Orvex-managed storage.
+        8. Users shall be able to import existing local repositories without moving them.
+        9. Users shall be able to create new local projects.
+        10.Orvex shall maintain isolated Git worktrees for agent execution.
+        11.Users shall be able to configure project and worktree storage locations.
+
+
+    Module C: Git Management -
+        1. Users can add local Git repositories.
+        2. Users can view repository information.
+        3. Users can view branches and Git status.
+        4. Users can create and switch branches.
+        5. Users can pull and push changes.
+        6. Users can view commit history and diffs.
+        7. Users can create and manage Git worktrees.
+
+    Module D: Agent Management -
+        1. The system can detect installed coding agent CLIs.
+        2. Users can select an available coding agent.
+        3. The system can execute coding agents locally.
+        4. Users can start, cancel, and resume supported agent sessions.
+        5. The system can stream agent output in real time.
+        6. The system can maintain agent execution history.
+        7. The system can handle agent failures and unexpected termination.
+
+    Module E: Parallel Execution -
+        1. Users can execute multiple agent sessions.
+        2. Each session can have its own Git worktree.
+        3. Users can monitor individual session statuses.
+        4. Users can inspect changes made by individual agents.
+
+    Module F: Agent Handoffs -
+        1. Users can transfer task context between agents.
+        2. Users can provide summaries and selected changes to another agent.
+        3. Users can review changes before accepting a handoff.
+
+
+2. Non-Functional requirements:
+    * Security -	    Secure communication between the local runtime and backend.
+    * Reliability -	    Agent failures shouldn't crash the entire application.
+    * Scalability -	    Support multiple concurrent agent sessions.
+    * Maintainability -	Modular architecture with independent agent adapters.
+    * Performance -	    Low-latency streaming of agent output.
+    * Portability -	    Support Windows, Linux, and macOS eventually.
+    * Recoverability -	Recover session state after unexpected disconnections.
+    * Isolation -	    Prevent different agent sessions from accidentally modifying the same workspace.

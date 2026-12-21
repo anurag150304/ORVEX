@@ -1,0 +1,127 @@
+Basic Agent Interaction Flow:
+        User --> Orvex Dashboard --> Select Provider --> Enter Prompt --> Orvex Backend
+                             ^                                                     |
+                             |                                                     ▼                                                                                  ▼
+                        Stream Output <-- Agent Execution <-- Agent CLI <-- Local Runtime
+
+
+
+Orvex's core hierarchy:
+    Machine
+    └── Project
+            ├── Thread 1 (Codex)
+            │     ├── Turn 1
+            │     ├── Turn 2
+            │     └── Turn 3
+            │
+            ├── Thread 2 (Claude)
+            │     ├── Turn 1
+            │     └── Turn 2
+            │
+            └── Thread 3 (Codex)
+                └── Turn 1
+
+
+Project - A registered local Git repository or project directory.
+Thread - A persistent conversation associated with a project and provider.
+Turn - One user request and the corresponding agent execution/response.
+
+Thread vs Provider Session:
+New Thread: "Implement Authentication"
+        |
+        |-- Provider: Codex
+        |
+        |-- Provider Session ID: codex_session_123
+        |
+        |-- Turns
+        |     |-- Turn 1
+        |     |-- Turn 2
+        |
+        |-- Activities
+        |     |-- Command execution
+        |     |-- File modification
+        |     |-- Approval request
+        |
+        |-- Worktree
+              |-- authentication-feature
+
+We are seperating them because, A provider process can terminate while the Orvex thread must remain available.
+
+Thread Contain:
+id - Unique thread identifier
+title - Thread title, generated or manually renamed
+projectId - Project to which the thread belongs
+provider - Codex, Claude, or Fake Agent
+providerSessionId - Provider's native session identifier, if available
+worktreePath - Associated isolated workspace, if applicable
+status - Current thread state
+createdAt - Creation timestamp
+updatedAt - Last activity timestamp
+
+Also 1 thread can process multiple turns sequentially
+
+Final Conversation hierarchy:
+Machine
+  └── Project
+        └── Thread (Codex)
+              │
+              ├── Turn 1
+              │     ├── User message
+              │     ├── Agent response
+              │     └── Activities / tool executions
+              │
+              ├── Turn 2
+              │     ├── User message
+              │     ├── Agent response
+              │     └── Activities / tool executions
+              │
+              └── Turn 3
+                    ├── User message
+                    ├── Agent response
+                    └── Activities / tool executions
+
+
+Important execution rules:
+  Rule                                         Decision
+| Multiple turns per thread                  | Supported
+| Turn execution order                       | Sequential
+| Multiple active turns in one thread        | Not allowed initially
+| Multiple active threads                    | Allowed
+| Different threads executing simultaneously | Supported
+| Cancel turn                                | Supported
+| Preserve completed turns                   | Required
+| Failed turn                                | Preserve its messages and execution history
+
+
+Agent Interaction Lifecycle:
+       User opens Thread
+              |
+              v
+       Thread is Idle
+              |
+              v
+       User sends Prompt
+              |
+              v
+       Create New Turn
+              |
+              v
+       Thread.status= Running
+              |
+              v
+       Execute Agent Locally
+              |
+              v
+       Stream Events to UI
+              |
+              v
+       Thread.status= Completed / Failed / Cancelled
+              |
+              v
+       Persist Final State
+              |
+              v
+       Thread is Idle Now
+              |
+              v
+       Accept Next Prompt

@@ -1,0 +1,27 @@
+    User runs Orvex shell installer
+                │
+                ▼
+        Orvex CLI installed
+                │
+                ▼
+    User signs in and connects machine
+                │
+                ▼
+    Local runtime checks installed providers
+        ┌─────┴─────┐
+        ▼           ▼
+        Codex      Claude Code
+        │           │
+        └─────┬─────┘
+                ▼
+    Dashboard shows provider status
+                │
+                ▼
+    User installs or signs in to a provider
+    if needed
+                │
+                ▼
+    User selects project and ready provider
+                │
+                ▼
+            Ready to go
