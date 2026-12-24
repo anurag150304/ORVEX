@@ -1,8 +1,3 @@
-Vision:
-    Build a web-based cosing agent orchestration platfrom that enables developers to connect tehir local development environments,
-    manage multiple AI coding agents, exectue tasks in isolated Git workspaces, monitor their execution in real-time,
-    and co-ordinate work between different agents thorugh a centralized interface.
-
 1. Functional requirements:
 
     Module A: User & Machine Management -

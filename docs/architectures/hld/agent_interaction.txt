@@ -26,8 +26,8 @@ Project - A registered local Git repository or project directory.
 Thread - A persistent conversation associated with a project and provider.
 Turn - One user request and the corresponding agent execution/response.
 
-Thread vs Provider Session:
-New Thread: "Implement Authentication"
+Provider Session - This is maintained by the providers.
+New Thread: "prompt: Implement Authentication"
         |
         |-- Provider: Codex
         |
@@ -47,7 +47,7 @@ New Thread: "Implement Authentication"
 
 We are seperating them because, A provider process can terminate while the Orvex thread must remain available.
 
-Thread Contain:
+Information which Thread contains:
 id - Unique thread identifier
 title - Thread title, generated or manually renamed
 projectId - Project to which the thread belongs
@@ -58,7 +58,7 @@ status - Current thread state
 createdAt - Creation timestamp
 updatedAt - Last activity timestamp
 
-Also 1 thread can process multiple turns sequentially
+Also 1 thread can process multiple turns but sequentially
 
 Final Conversation hierarchy:
 Machine

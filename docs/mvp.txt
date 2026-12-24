@@ -1,7 +1,7 @@
 Priority	Feature
-P0	Connect a local machine
-P0	Add a local Git repository
-P0	Detect Git installation
+P0	Connect to a local machine with Orvex server
+P0  install Orvex shell CLI
+P0	Add | Clone | Create a repository
 P0	Fake agent execution
 P0	Stream agent output
 P0	Cancel an execution

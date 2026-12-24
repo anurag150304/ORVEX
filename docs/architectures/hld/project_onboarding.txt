@@ -69,11 +69,11 @@ Project Storage Structure (in the client machine):
 
 
 Project Onboarding Operations:
-| Operation | Local runtime responsibility | Server responsibility |
-|           |                              |                       |
-| Clone     | Execute `git clone`          | Send request and save metadata |
-| Import    | Validate directory and Git repository | Register project metadata |
-| Create    | Create directory and execute `git init` | Register project metadata |
+| Operation | Local runtime responsibility            | Server responsibility
+
+| Clone     | Execute `git clone`                     | Send request and save metadata
+| Import    | Validate directory and Git repository   | Register project metadata
+| Create    | Create directory and execute `git init` | Register project metadata
 
 
 Considerations:
