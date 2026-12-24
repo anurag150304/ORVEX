@@ -1,0 +1,106 @@
+                 ORVEX CLOUD
+        ┌───────────────────────────┐
+        │                           │
+        │       Next.js UI          │
+        │             │             │
+        │             ▼             │
+        │      Fastify Backend      │
+        │             │             │
+        │       Socket.IO Server    │
+        │             ▲             │
+        └─────────────┼─────────────┘
+                      │
+              Persistent WSS
+              (Bidirectional)
+                      │
+        ┌─────────────┼─────────────┐
+        │       USER MACHINE        │
+        │                           │
+        │       Orvex CLI           │
+        │             │             │
+        │       Agent Manager       │
+        │             │             │
+        │       Provider Adapter    │
+        │             │             │
+        │       Codex / Claude      │
+        │                           │
+        └───────────────────────────┘
+
+The dashboard doesn't communicate directly with the local runtime. The Orvex backend coordinates everything.
+
+On "orvex start" command in local device cli,
+The local runtime:
+- Authenticates with Orvex.
+- Establishes a persistent Socket.IO connection.
+- Registers its machine identity.
+- Sends its current connection and provider status.
+
+
+When the user sends a prompt through the orvex dashboard.
+The backend:
+1. Validates the user and thread.
+2. Creates a new Turn.
+3. Checks that the associated machine is online.
+4. Sends an execution request to the corresponding runtime.
+
+{
+  "type": "agent.execute",
+  "requestId": "req_123",
+  "threadId": "thread_123",
+  "turnId": "turn_456",
+  "projectId": "project_123",
+  "provider": "codex",
+  "prompt": "Implement authentication using JWT."
+}
+
+The runtime receives the request and:
+- Validates the request.
+- Resolves the project directory.
+- Selects the appropriate provider adapter.
+- Launches or resumes the agent process.
+- Starts capturing its output and events.
+
+The runtime sends execution events back to the backend.
+The backend persists relevant events and forwards them to the dashboard.
+
+Dashboard
+    |
+    | User Prompt
+    ▼
+Fastify Backend
+    |
+    | agent.execute
+    ▼
+Local Runtime
+    |
+    | Launch Codex CLI
+    ▼
+Codex
+    |
+    | Output / Tool Events
+    ▼
+Local Runtimes
+    |
+    | agent.event
+    ▼
+Fastify Backend
+    |
+    | Persist + Broadcast
+    ▼
+Dashboards
+
+Communication considerations:
+| Concern                | Proposed approach
+
+| Connection security    | WSS (WebSocket Secure)
+| Machine authentication | Unique machine identity with revocable credentials
+| Connection monitoring  | Heartbeats and connection status
+| Reconnection           | Automatic reconnect with backoff
+| Duplicate requests     | Unique request IDs and idempotency
+| Machine offline        | Reject execution with a clear error
+| Multiple machines      | Each runtime has its own authenticated connection
+| Unauthorized commands  | Validate user, machine, project, and thread ownership
+
+One particularly important point: Socket.IO delivery should not be treated as durable execution history.
+For example, if the runtime disconnects while an agent is running, Orvex must not assume the agent stopped.
+The runtime should maintain enough local execution state to report what happened after reconnecting.
