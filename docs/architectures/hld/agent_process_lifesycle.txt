@@ -1,0 +1,143 @@
+| Component        | Responsibility
+
+| Agent Manager    | Controls agent execution and maintains process state.
+| Provider Adapter | Handles provider-specific CLI commands, arguments, input, and output.
+| Process Manager  | Creates, monitors, and terminates operating-system processes.
+
+             ORVEX LOCAL RUNTIME
+                     |
+                     ▼
+               Agent Manager
+                     |
+             ┌───────┼────────┐
+             ▼       ▼        ▼
+          Codex    Claude    Fake
+          Adapter  Adapter   Adapter
+             |       |        |
+             ▼       ▼        ▼
+          Codex    Claude    Fake
+           CLI      CLI      Agent
+             |
+             ▼
+        Process Manager
+
+The Process Manager is a shared infrastructure component.
+Each adapter defines how its provider is launched and how its output is interpreted.
+
+Agent Execution Lifecycle:
+          IDLE
+            |
+            ▼
+        STARTING
+            |
+            ▼
+         RUNNING
+            |
+       ┌────┼─────────┐
+       ▼    ▼         ▼
+  COMPLETED FAILED  CANCELLING
+                       |
+                       ▼
+                    CANCELLED
+
+Execution flow:
+1. Backend sends agent.execute to the local runtime.
+2. Agent Manager validates the execution request.
+3. It checks whether the project and provider are available.
+4. It selects the Codex adapter.
+5. The adapter constructs the provider-specific launch configuration.
+6. Process Manager launches the Codex CLI.
+7. Runtime tracks the process and captures its output.
+8. Agent Manager reports lifecycle events to the backend.
+9. When execution finishes, the process is cleaned up and final state is reported.
+
+
+Two Important caviats:
+   1. Process Isolation -
+      Orvex creates a separate operating-system process for every active execution (Every new Thread).
+                  Orvex Runtime
+                       |
+                  Agent Manager
+                       |
+          ┌────────────┼────────────┐
+          |            |            |
+          ▼            ▼            ▼
+      Execution A  Execution B  Execution C
+          |            |            |
+          ▼            ▼            ▼
+      Codex PID     Claude PID    Codex PID
+       1201          1202          1203
+
+       Now:
+      - Cancelling Thread A terminates only PID 1201.
+      - Thread B continues independently.
+      - Thread C continues independently.
+      - If Thread B's process crashes, the other two processes remain unaffected.
+
+      Each process has its own lifecycle.
+
+      activeExecutions -
+         turn_101 → Codex Process (PID 1201)
+         turn_102 → Claude Process (PID 1202)
+         turn_103 → Codex Process (PID 1203)
+
+      When the user cancels turn_101, Orvex looks up that execution and terminates its associated process.
+
+
+   2. Workspace Isolation:
+      If both processes use the same project directory, they can access and modify the same files.
+      Even though they are separate processes, their working directory is shared.
+
+      Project/
+         src/
+            auth.ts          ← Thread A modifies
+            database.ts      ← Thread B modifies
+
+      
+      Using Git WorkTrees:
+      Orvex/
+         projects/
+            my-app/                  ← Main Git repository
+
+
+         worktrees/
+            my-app/
+               thread-a/              ← Thread A workspace
+               thread-b/              ← Thread B workspace
+               thread-c/              ← Thread C workspace
+
+      Now each agent gets its own working directory.
+
+      | Isolation type      | What it separates
+      
+      | Process isolation   | Execution lifecycle and process resources
+      | Workspace isolation | Project files and Git working state
+      | Security isolation  | Access to operating-system resources
+
+
+                  ORVEX RUNTIME
+                        |
+                   Agent Manager
+                        |
+          ┌─────────────┼─────────────┐
+          |             |             |
+          ▼             ▼             ▼
+      Execution A  Execution B  Execution C
+          |             |             |
+          ▼             ▼             ▼s
+      Codex PID     Claude PID    Codex PID
+          |             |             |
+          ▼             ▼             ▼
+      Worktree A    Worktree B    Worktree C
+          |             |             |
+          ▼             ▼             ▼
+      Git Branch A  Git Branch B  Git Branch C
+
+Each execution has:
+1. Its own process.
+2. Its own provider adapter configuration.
+3. Its own working directory.
+4. Its own Git worktree and branch.
+5. Its own output streams.
+6. Its own cancellation and completion lifecycle.
+This allows Orvex to manage multiple independent agent executions.
