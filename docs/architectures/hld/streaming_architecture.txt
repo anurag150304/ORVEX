@@ -1,0 +1,192 @@
+Streaming Architecture
+Orvex captures agent activity and delivers it to the dashboard in real time.
+
+Events can be -
+- Execute terminal commands.
+- Read and modify files.
+- Search through repositories.
+- Request user approval.
+- Report progress.
+- Encounter errors.
+- Complete or fail execution.
+
+
+Event flow:
+       Codex CLI
+           |
+           | Output / Events
+           ▼
+    Provider Adapter
+           |
+           | Normalized Events
+           ▼
+      Agent Manager
+           |
+           ▼
+     Local Runtime
+           |
+           | Socket.IO
+           ▼
+     Fastify Backend
+           |
+           ├── Persist Events
+           |
+           ▼
+      Next.js Dashboard
+           |
+           ▼
+      Update Chat UI
+
+
+Note:- Codex and Claude may produce different output formats.
+        Orvex shouldn't force the frontend to understand every provider's native protocol.
+
+Without normalization:
+Frontend
+   |
+   ├── Understand Codex events
+   |
+   ├── Understand Claude events
+   |
+   └── Understand Fake Agent events
+
+
+With normalization:
+Codex Adapter  ──┐
+Claude Adapter ──┼──> Orvex Event Model
+Fake Adapter   ──┘           |
+                             ▼
+                       Backend / UI
+
+Normalized Events :- Instead, provider adapters translate provider-specific events into a common Orvex event format.
+
+| Event(socket events) | Purpose
+| `turn.started`       | Agent execution begins
+| `message.started`    | Agent starts a response
+| `message.delta`      | Incremental text output
+| `message.completed`  | Agent message finishes
+| `tool.started`       | Agent starts a tool operation
+| `tool.output`        | Tool produces output
+| `tool.completed`     | Tool operation finishes
+| `approval.required`  | User approval is needed
+| `execution.progress` | Execution progress update
+| `execution.error`    | Execution error
+| `turn.completed`     | Turn finishes successfully
+| `turn.cancelled`     | Turn is cancelled
+
+
+ex :- {
+  "eventId": "evt_123",
+  "type": "message.delta",
+  "threadId": "thread_123",
+  "turnId": "turn_456",
+  "sequence": 12,
+  "timestamp": "2026-12-25T10:30:00Z",
+  "payload": {
+    "text": "I am implementing the authentication middleware..."
+  }
+}
+
+- eventId: Uniquely identifies an event.
+- threadId: Identifies the conversation.
+- turnId: Identifies the current execution.
+- sequence: Establishes event ordering within a turn.
+- payload: Contains event-specific information.
+
+Note :- We will separate agent events from thread/turn state. Because provider output is external input.
+        Orvex must independently determine whether a turn is actually running, completed, failed, or cancelled.
+        The adapter interprets provider events; the Agent Manager owns execution lifecycle transitions.
+
+An agent may emit:
+ - message.delta
+ - tool.started
+ - tool.completed
+ - message.completed
+
+But Orvex maintains its own execution state:
+STARTING
+RUNNING
+WAITING_FOR_APPROVAL
+COMPLETED
+FAILED
+CANCELLED
+
+
+
+UI Structure:
+
+Chat panel
+Displays:
+- User prompts.
+- Agent textual responses.
+- Streaming responses.
+- Code snippets and formatted Markdown.
+- Errors and approval requests.
+
+
+Activity panel
+Displays:
+- File reading and modification.
+- Terminal command execution.
+- Tool calls.
+- Tool outputs.
+- Approval requests.
+- Execution progress.
+- Success and failure indicators.
+
+
+┌──────────────────────────────────────────────┐
+│ Project: My App       Thread: Authentication │
+├────────────────────────┬─────────────────────┤
+│                        │                     │
+│      CHAT PANEL        │   ACTIVITY PANEL    │
+│                        │                     │
+│ You:                   │ ✓ Read package.json |
+│ Implement JWT auth.    │                     │
+│                        │ ✓ Inspected routes  │
+│ Codex:                 │                     │
+│ I'll inspect the       │ ⟳ Editing auth.ts   │
+│ existing architecture. │                     │
+│                        │ ○ Running tests     │
+│ Codex:                 │                     │
+│ Authentication is      │                     │
+│ implemented.           │                     │
+│                        │                     │
+├────────────────────────┴─────────────────────┤
+│ Type your message...                    Send │
+└──────────────────────────────────────────────┘
+
+
+Note:- The activity timeline should be driven by the same normalized event stream as the chat.
+       We shouldn't create separate communication pipelines for chat messages and activities.
+
+             Provider CLI
+                  |
+                  ▼
+            Provider Adapter
+                  |
+                  ▼
+          Normalized Events
+                  |
+                  ▼
+            Agent Manager
+                  |
+                  ▼
+           Fastify Backend
+                  |
+             ┌────┴────┐
+             ▼         ▼
+         Chat UI   Activity UI
+
+
+The frontend decides which component should display each event.
+| Normalized event    | UI destination
+| `message.delta`     | Chat
+| `message.completed` | Chat
+| `tool.started`      | Activity
+| `tool.output`       | Activity
+| `tool.completed`    | Activity
+| `approval.required` | Chat + Activity
+| `execution.error`   | Chat + Activity
+
+Some events can appear in both views.
