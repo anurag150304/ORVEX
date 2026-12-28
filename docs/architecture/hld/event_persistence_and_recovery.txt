@@ -1,0 +1,226 @@
+Event persistence and recovery
+
+We have three independent environments:
+1. Next.js Dashboard — user's browser.
+2. Orvex Backend — cloud infrastructure.
+3. Orvex Runtime — user's local machine.
+
+Any of these can temporarily disconnect or restart.
+We need to ensure that agent execution history isn't lost.
+
+
+
+PERSISTENCY:-
+
+When User starts a Codex execution in Thread A -
+- Codex starts generating a response.
+- Runtime streams events to the backend.
+- Backend forwards events to the dashboard.
+- The user's internet connection drops.
+- Codex continues executing locally.
+- The user reconnects after two minutes.
+
+The user should see the complete conversation and activity history, including everything that happened during the disconnection.
+We cannot depend on Socket.IO alone for this because Socket.IO is a communication mechanism, not our permanent event store.
+
+To store the every event coming from local machine -> postgreSQL
+Designed Architecture:
+
+             LOCAL MACHINE
+          ┌──────────────────┐
+          │                  │
+          │    Agent CLI     │
+          │        │         │
+          │        ▼         │
+          │ Provider Adapter │
+          │        │         │
+          │        ▼         │
+          │ Normalized Events│
+          │                  │
+          └────────┬─────────┘
+                   │
+                Socket.IO
+                   │
+                   ▼
+          ┌──────────────────┐
+          │  ORVEX BACKEND   │
+          │                  │
+          │  Event Handler   │
+          │        │         │
+          │        ▼         │
+          │    PostgreSQL    │
+          │        │         │
+          │        ▼         │
+          │  Event Broadcast │
+          │                  │
+          └────────┬─────────┘
+                   │
+                Socket.IO
+                   │
+                   ▼
+          ┌──────────────────┐
+          │    Dashboard     │
+          │                  │
+          │  Chat + Activity │
+          └──────────────────┘
+
+Event running cycle:-
+Receive event → Validate → Persist → Broadcast.
+
+We will persist an event before broadcasting it to the dashboard.
+Beause -> Suppose the backend broadcasts an event first and crashes before saving it.
+          The user may have seen an event that Orvex cannot recover later.
+
+PostgreSQL should be our source of truth, not the Socket.IO connection.
+
+We persist event data:-
+| Data                            | Persist?         | Reason
+| User prompts                    | Yes              | Permanent conversation history
+| Agent messages                  | Yes              | Conversation history
+| Tool execution activities       | Yes              | Activity timeline
+| Tool results                    | Yes, selectively | Useful for debugging and transparency
+| Execution status changes        | Yes              | Recovery and history
+| Errors                          | Yes              | Debugging and recovery    
+| Approval requests and decisions | Yes              | Auditability
+| Individual token chunks         | Not necessarily  | Can generate excessive database writes
+
+
+Note - Token streaming, The provider may generate many small text chunks.
+       We can stream these chunks immediately to the dashboard but batch or aggregate them before persisting.
+
+Provider output:
+  Chunk 1: "I will"
+  Chunk 2: " inspect"
+  Chunk 3: " your project"
+  Chunk 4: " and implement"
+  Chunk 5: " authentication."
+
+Dashboard:
+  Receives all chunks progressively.
+
+PostgreSQL:
+  Stores aggregated message content.
+
+This avoids creating thousands of database records for a single response.
+
+Note :- Event Ordering, We have to make sure the all events should maintain their order based on the execution
+
+Runtime Generates:
+Event 1: turn.started
+Event 2: message.started
+Event 3: message.delta
+Event 4: tool.started
+Event 5: tool.completed
+Event 6: turn.completed
+
+These events must be processed in the correct order.
+We already stored an sequence value in the provider normalized response data called "sequence"
+{
+  "eventId": "evt_102",
+  "threadId": "thread_123",
+  "turnId": "turn_456",
+  "sequence": 4,
+  "type": "tool.started",
+  "payload": {
+    "tool": "read_file",
+    "file": "package.json"
+  }
+}
+
+If the dashboard receives sequence numbers:
+1 → 2 → 3 → 5 → 6
+It knows that event 4 is missing and can request recovery.
+We should also use a unique eventId to identify each event and prevent duplicate persistence.
+
+
+
+RECOVERY:-
+
+| Scenario              | Expected behavior
+| Dashboard disconnects | Agent continues; dashboard retrieves missed events after reconnecting.
+| Runtime disconnects   | Backend marks the machine disconnected; runtime reconnects and reports execution state and pending events.
+| Backend restarts      | PostgreSQL preserves history; runtime reconnects and synchronizes execution state.
+
+These are three different recovery problems.
+We shouldn't assume that a disconnected dashboard means the agent execution has stopped.
+Similarly, we shouldn't assume that a disconnected runtime means the agent process has terminated.
+
+Final Architecture:
+
+Local Agent
+    |
+    v
+Provider Adapter
+    |
+    v
+Normalized Event
+    |
+    v
+Socket.IO (/runtime)
+    |
+    v
+Fastify Backend
+    |
+    v
+Validate Event
+    |
+    v
+Persist to PostgreSQL
+    |
+    v
+Broadcast via Socket.IO (/dashboard)
+    |
+    v
+Chat + Activity Timeline
+
+Imp:- Persist an event before broadcasting it to the dashboard.
+      This ensures that if the backend crashes immediately after receiving an event, the event is already safely stored.
+
+
+RECOVERY:-
+
+1. Dashboard Reconnection and Event Replay:
+
+Scenario:
+1. Client starts a Codex execution from Orvex.
+2. The local runtime launches Codex.
+3. Codex starts generating a response.
+4. The backend persists and broadcasts events.
+5. Client's browser loses its internet connection.
+6. Codex continues executing on client's local machine.
+7. Client reconnects to Orvex server.
+
+The important requirement - Client should see the complete conversation and activity history,
+                           including everything that happened while client's browser was disconnected.
+
+Suppose the dashboard received these events before disconnecting:
+Sequence: 1, 2, 3, 4, 5
+
+While disconnected, the backend persisted:
+Sequence: 6, 7, 8, 9, 10
+
+When the dashboard reconnects, it tells the backend:
+{
+  "threadId": "thread_123",
+  "turnId": "turn_456",
+  "lastReceivedSequence": 5
+}
+
+The backend retrieves all persisted events after sequence 5:
+SELECT * FROM execution_events
+WHERE turn_id = 'turn_456'
+  AND sequence > 5
+ORDER BY sequence ASC;
+
+It then sends events 6–10 to the dashboard.
+The frontend processes them in order and reconstructs the missing Chat and Activity Timeline entries.
+
+
+One important detail
+We must also handle events arriving while replay is happening.
+
+For example - while the backend is sending events 6–10, a new event 11 might arrive from the runtime.
+             We must prevent event 11 from being delivered before event 10.
+
+We can handle this using a temporary live-event buffer during replay,
+followed by ordered delivery and sequence-based deduplication.
