@@ -1,0 +1,84 @@
+Git & Worktree Management
+
+Orvex needs to manage the complete Git workflow on the developer's local machine.
+
+The responsibilities include:
+1. Clone Git repositories.
+2. Import existing local repositories.
+3. Create new Git repositories.
+4. Detect repository status and branches.
+5. Create and switch branches.
+6. Pull and push changes.
+7. View commit history and diffs.
+8. Create and manage Git worktrees.
+9. Provide isolated workspaces for multiple agent threads.
+10. Inspect and review agent modifications.
+
+Our architectural principle:
+All Git and filesystem operations happen on the developer's machine through the Local Runtime.
+The backend stores project metadata, not repository files.
+
+
+Project Structure:
+Orvex/
+└── projects/
+    └── my-app/
+        ├── src/
+        ├── package.json
+        ├── README.md
+        └── .git/
+
+Now client creates two Orvex threads:
+- Thread 1: Ask Codex to implement authentication.
+- Thread 2: Ask Claude to implement a dashboard.
+What happens if both agents operate directly inside my-app/?
+
+Thread 1 (Codex) ─────┐
+                      ├── my-app/
+Thread 2 (Claude) ────┘
+
+Both agents modify the same working directory.
+
+Potential problems:
+- One agent overwrites another agent's changes.
+- One agent switches branches while the other is working.
+- Git operations interfere with each other.
+- Changes become difficult to review independently.
+We need workspace isolation.
+
+Git provides a feature called git worktree.
+It allows multiple working directories to share the same Git repository while checking out different branches.
+
+Orvex/
+│
+├── projects/
+│   └── my-app/                 ← Main repository
+│
+└── worktrees/
+    └── my-app/
+        ├── thread-001/         ← Codex workspace
+        │
+        └── thread-002/         ← Claude workspace
+
+
+Conceptually:
+
+                 Git Repository
+                  (Shared .git)
+                       |
+             ┌─────────┴─────────┐
+             |                   |
+        Worktree 1          Worktree 2
+        Branch: auth        Branch: dashboard
+             |                   |
+          Codex                Claude
+
+
+Each worktree has:
+- Its own working directory.
+- Its own checked-out branch.
+- Independent file modifications.
+- Shared underlying Git repository data.
+
+One important detail: worktrees share repository-level data and references. They are not completely independent Git repositories.
+For example, the same local branch generally cannot be checked out in two worktrees simultaneously.
