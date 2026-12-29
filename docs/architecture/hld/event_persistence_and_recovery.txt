@@ -224,3 +224,58 @@ For example - while the backend is sending events 6–10, a new event 11 might a
 
 We can handle this using a temporary live-event buffer during replay,
 followed by ordered delivery and sequence-based deduplication.
+
+Normal execution:
+LOCAL RUNTIME
+     |
+     | Normalized Events
+     v
+FASTIFY BACKEND
+     |
+     | Validate + Deduplicate
+     v
+POSTGRESQL
+     |
+     | Persist Event
+     v
+SOCKET.IO /dashboard
+     |
+     v
+DASHBOARD
+     |
+     +------> Chat
+     |
+     +------> Activity Timeline
+
+
+
+Dashboard reconnection:
+DASHBOARD
+     |
+     | Reconnect
+     v
+BACKEND
+     |
+     | Authenticate
+     | Authorize Thread
+     | Subscribe to Room
+     | Start Buffering Live Events
+     |
+     v
+CAPTURE REPLAY BOUNDARY
+     |
+     v
+POSTGRESQL
+     |
+     | Fetch events after last cursor
+     v
+BACKEND
+     |
+     | Replay historical events
+     |
+     | Flush buffered live events
+     v
+DASHBOARD
+     |
+     v
+NORMAL LIVE STREAMING
