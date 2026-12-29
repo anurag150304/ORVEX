@@ -269,7 +269,7 @@ POSTGRESQL
      |
      | Fetch events after last cursor
      v
-BACKEND
+  BACKEND
      |
      | Replay historical events
      |
@@ -279,3 +279,143 @@ DASHBOARD
      |
      v
 NORMAL LIVE STREAMING
+
+
+2. Runtime Disconnection and Recovery:
+
+There are 3 cases of runtime disconnection-
+  - Network disconnection:
+      The local runtime is running normally, and the agent process is also running.
+      However, the connection between the runtime and Orvex backend is lost.
+
+          DEVELOPER MACHINE
+    ┌─────────────────────────┐
+    │                         │
+    │   Local Runtime         │
+    │        │                │
+    │        ▼                │
+    │   Agent Process         │
+    │        │                │
+    │        ▼                │
+    │   Agent Output          │
+    │                         │
+    └─────────┬───────────────┘
+              X
+        Connection Lost
+              X
+              │
+              ▼
+        Orvex Backend
+
+      The agent should continue executing locally.
+      The runtime should temporarily buffer important events and synchronize them with the backend after reconnecting.
+
+      FIX:-
+        Introducing a small Local Execution State Store (SQLite).
+
+      The runtime maintains:-
+        | Information       | Purpose
+        | executionId       | Identify the execution
+        | threadId          | Identify the Orvex thread
+        | turnId            | Identify the current turn
+        | provider          | Codex, Claude, or Fake Agent
+        | pid               | Track the operating-system process
+        | workingDirectory  | Identify the execution workspace
+        | status            | Current execution state
+        | lastSequence      | Last generated event sequence
+        | providerSessionId | Native provider session reference, when available
+
+
+      This information must survive a runtime process crash and be available when the runtime starts again.
+      We shouldn't depend exclusively on in-memory JavaScript objects.
+
+            Runtime Memory
+      executionId → ChildProcess
+
+      If the runtime crashes, that mapping disappears.
+      But persistent local state allows the runtime to recover information about previously managed executions.
+
+      Final Architecture:
+
+                           DEVELOPER MACHINE
+            ┌───────────────────────────────────────────────┐
+            │                                               │
+            │              Local Runtime                    │
+            │                                               │
+            │   ┌───────────────────────────────────────┐   │
+            │   │           Agent Manager               │   │
+            │   └──────────────────┬────────────────────┘   │
+            │                      │                        │
+            │   ┌──────────────────▼────────────────────┐   │
+            │   │          Provider Adapter             │   │
+            │   └──────────────────┬────────────────────┘   │
+            │                      │                        │
+            │   ┌──────────────────▼────────────────────┐   │
+            │   │        Event Synchronization          │   │
+            │   │                                       │   │
+            │   │  Persist → Send → Receive ACK         │   │
+            │   │                                       │   │
+            │   └──────────────────┬────────────────────┘   │
+            │                      │                        │
+            │   ┌──────────────────▼────────────────────┐   │
+            │   │             SQLite                    │   │
+            │   │                                       │   │
+            │   │  - Execution metadata                 │   │
+            │   │  - Pending events                     │   │
+            │   │  - Acknowledgement state              │   │
+            │   └───────────────────────────────────────┘   │
+            │                                               │
+            └──────────────────────┬────────────────────────┘
+                                   │
+                               Socket.IO
+                                   │
+                                   ▼
+                             ORVEX BACKEND
+                                   │
+                                   ▼
+                               PostgreSQL
+
+      The Local State Store provides information that can be used to reconstruct execution management after a runtime restart.
+
+  - Local runtime crashes:
+      The runtime process itself crashes unexpectedly.
+
+              Local Runtime
+                  X
+                CRASHED
+
+              Agent Process
+                  |
+                  ▼
+                Running?
+
+        The runtime was managing the agent process, capturing its output, monitoring its lifecycle, and forwarding events.
+        If the runtime crashes, who manages the agent now?
+
+        An important detail: A child process does not necessarily terminate when its parent process crashes.
+                             Its behavior depends on the operating system and how the process was launched.
+
+        Therefore, we cannot assume either that the agent will stop or that it will continue working correctly.
+
+  - Developer machine restarts (power failure or system restart.):
+
+            Developer Machine
+                  |
+                  X
+            System Shutdown
+                  |
+                  ▼
+        All Processes Terminated
+                  |
+                  ▼
+          System Starts Again
+                  |
+                  ▼
+          Local Runtime Starts
+
+
+      The runtime and agent processes are gone.
+      When the machine starts again, the runtime needs to synchronize with Orvex and report what happened to previously running executions.
+      We should not automatically assume that an interrupted agent can resume from exactly where it stopped.
+
+      That depends on the provider's capabilities.
